@@ -1,0 +1,119 @@
+import socket
+
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.permissions import IsAuthenticatedOrReadOnly
+
+from profiles_api import serializers
+
+
+class HelloApiView(APIView):
+    serializer_class = serializers.HelloSerializer
+    permission_classes = (IsAuthenticatedOrReadOnly,)
+
+    def get(self, request, format=None):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        my_ip = s.getsockname()[0]
+        s.close()
+
+        an_apiview = [
+            f"Server ip is: {my_ip}\n",
+        ]
+
+        return Response({"message": "Hello", "an_apiview": an_apiview})
+
+    def post(self, request):
+        serializer = self.serializer_class(data=request.data)
+
+        if serializer.is_valid():
+            name = serializer.validated_data.get("name")
+            return Response({"message": f"Hello {name}"})
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def put(self, request, pk=None):
+        return Response({"method": "PUT"})
+
+    def patch(self, request, pk=None):
+        return Response({"method": "PATCH"})
+
+    def delete(self, request, pk=None):
+        return Response({"method": "DELETE"})
+
+from rest_framework import viewsets
+
+
+class HelloViewSet(viewsets.ViewSet):
+    serializer_class = serializers.HelloSerializer
+
+    def list(self, request):
+        a_viewset = [
+            "Uses actions list, create, retrieve, update, partial_update, destroy",
+            "https://www.django-rest-framework.org/api-guide/viewsets/#viewset-actions",
+            "Maps maps to URL using Routers",
+        ]
+
+        return Response(a_viewset)
+
+    def create(self, request):
+        serializer = self.serializer_class(data=request.data)
+        if serializer.is_valid():
+            name = serializer.validated_data.get("name")
+            message = f"Hello {name}"
+            return Response({"message": message})
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def retrieve(self, request, pk=None):
+        return Response({"method": f"GET {pk}"})
+
+    def update(self, request, pk=None):
+        return Response({"method": f"PUT {pk}"})
+
+    def partial_update(self, request, pk=None):
+        return Response({"method": f"PATCH {pk}"})
+
+    def destroy(self, request, pk=None):
+        return Response({"method": f"DELETE {pk}"})
+
+from rest_framework.viewsets import ModelViewSet
+from .models import UserProfile
+
+from rest_framework.authentication import TokenAuthentication
+from profiles_api.permissions import UpdateOwnProfile
+from rest_framework import filters
+from profiles_api.serializers import UserProfileSerializer
+
+
+class UserProfileViewSet(ModelViewSet):
+    serializer_class = UserProfileSerializer
+    queryset = UserProfile.objects.all()
+    authentication_classes = (TokenAuthentication,)
+    permission_classes = (UpdateOwnProfile,)
+    filter_backends = (filters.SearchFilter, filters.OrderingFilter)
+    search_fields = ("name", "email")
+    ordering_fields = ("name", "email")
+
+from rest_framework.authtoken.views import ObtainAuthToken
+from rest_framework.settings import api_settings
+
+
+class UserLoginApiView(ObtainAuthToken):
+    renderer_classes = api_settings.DEFAULT_RENDERER_CLASSES
+
+from .serializers import ProfileFeedItemSerializer
+from .models import ProfileFeedItem
+
+# from rest_framework_simplejwt.authentication import JWTAuthentication
+from profiles_api.permissions import UpdateOwnStatus
+
+
+class UserProfileFeedViewSet(ModelViewSet):
+    #authentication_classes = (TokenAuthentication,)  # JWTAuthentication)
+    permission_classes = (UpdateOwnStatus, IsAuthenticatedOrReadOnly)
+    # permission_classes = (IsAuthenticatedOrReadOnly, )
+    serializer_class = ProfileFeedItemSerializer
+    queryset = ProfileFeedItem.objects.all()
+
+    def perform_create(self, serializer):
+        serializer.save(user_profile=self.request.user)
